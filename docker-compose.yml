@@ -1,0 +1,97 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-vms}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-vms}
+      POSTGRES_DB: ${POSTGRES_DB:-vms}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-vms}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: .
+      dockerfile: apps/backend/Dockerfile
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-vms}:${POSTGRES_PASSWORD:-vms}@postgres:5432/${POSTGRES_DB:-vms}
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${JWT_SECRET:-dev-secret-change-me}
+      PORT: 3000
+    ports:
+      - "3000:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  worker:
+    build:
+      context: .
+      dockerfile: apps/worker/Dockerfile
+    environment:
+      # host networking → Redis is reachable on localhost (published by the redis service)
+      REDIS_URL: redis://localhost:6379
+      SIGNAL_ADDR: ":8090"
+      CONF_THRESHOLD: ${CONF_THRESHOLD:-0.45}
+      DETECT_FPS: ${DETECT_FPS:-5}
+      # Cloud WebRTC: advertise the VM public IP + bounded UDP range (open these in the firewall)
+      PUBLIC_IP: ${PUBLIC_IP:-}
+      UDP_PORT_MIN: ${UDP_PORT_MIN:-50000}
+      UDP_PORT_MAX: ${UDP_PORT_MAX:-50100}
+    # host networking keeps WebRTC ICE simple for local demos and exposes :8090
+    network_mode: host
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: .
+      dockerfile: apps/frontend/Dockerfile
+      args:
+        # On a cloud VM set VITE_WORKER_URL=http://<PUBLIC_IP>:8090 in .env
+        VITE_WORKER_URL: ${VITE_WORKER_URL:-http://localhost:8090}
+    ports:
+      - "8080:80"
+    depends_on:
+      - backend
+
+  mediamtx:
+    image: bluenviron/mediamtx:latest
+    ports:
+      - "8554:8554"   # RTSP
+    volumes:
+      - ./infra/mediamtx/mediamtx.yml:/mediamtx.yml
+
+  rtsp-seed:
+    image: jrottenberg/ffmpeg:6-alpine
+    # Loops a sample clip and publishes it to mediamtx as rtsp://mediamtx:8554/test
+    entrypoint: ["/bin/sh", "/media/seed.sh"]
+    volumes:
+      # Mount the directory (not a single file) to avoid Docker creating a
+      # phantom directory when sample.mp4 is absent.
+      - ./infra/mediamtx:/media:ro
+    depends_on:
+      - mediamtx
+    restart: unless-stopped
+
+volumes:
+  pgdata:

@@ -1,0 +1,10 @@
+{
+  "name": "@vms/shared",
+  "version": "0.0.0",
+  "type": "module",
+  "main": "src/events.ts",
+  "types": "src/events.ts",
+  "exports": {
+    ".": "./src/events.ts"
+  }
+}

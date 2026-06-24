@@ -1,0 +1,5 @@
+# Minimal mediamtx config — accept the seeded RTSP publish on /test
+paths:
+  test:
+    # rtsp-seed publishes here; cameras can point at rtsp://mediamtx:8554/test
+    source: publisher

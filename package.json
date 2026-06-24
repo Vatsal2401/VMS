@@ -1,0 +1,8 @@
+{
+  "name": "skylark-vms",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ]
+}
