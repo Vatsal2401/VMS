@@ -1,0 +1,19 @@
+# Caddy reverse proxy with automatic HTTPS (Let's Encrypt) for the cloud VM.
+# Runs with host networking so it can reach the host-published service ports.
+{
+	email niraj@autoreels.in
+}
+
+vms.autoreels.in {
+	encode gzip
+
+	# Browser <-> worker WebRTC signaling (same-origin, so no CORS needed).
+	handle /webrtc/* {
+		reverse_proxy localhost:8090
+	}
+
+	# Everything else -> frontend (nginx), which also proxies /api -> backend.
+	handle {
+		reverse_proxy localhost:8080
+	}
+}

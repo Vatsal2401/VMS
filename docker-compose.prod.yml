@@ -1,0 +1,24 @@
+# Production overlay: adds a Caddy reverse proxy with automatic HTTPS in front
+# of the stack. Use on a public VM with a domain pointing at it:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+#
+# Requires in .env:  PUBLIC_IP=<vm ip>  and  VITE_WORKER_URL=https://<domain>
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    # Host networking lets Caddy bind 80/443 and reach the host-published
+    # service ports (frontend 8080, worker 8090) via localhost.
+    network_mode: host
+    volumes:
+      - ./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - frontend
+      - worker
+
+volumes:
+  caddy_data:
+  caddy_config:
